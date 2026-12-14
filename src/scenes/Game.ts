@@ -4,7 +4,7 @@ import {
     SCORE_HUD, SPAWN, WIDTH, WORLD_SPEED,
 } from '../config';
 import { stopMusic } from '../audio';
-import { addBackdrop, addLabel, addMuteButton, addSparkles, Backdrop, scrollBackdrop } from '../ui';
+import { addBackdrop, addLabel, addMuteButton, addSparkles, Backdrop, enterScene, goTo, scrollBackdrop } from '../ui';
 
 type Phase = 'intro' | 'running' | 'over';
 type ArcadeSprite = Phaser.Physics.Arcade.Sprite;
@@ -54,8 +54,9 @@ export class Game extends Phaser.Scene {
     }
 
     create() {
+        enterScene(this);
         stopMusic();
-        this.backdrop = addBackdrop(this);
+        this.backdrop = addBackdrop(this, true);
 
         // The floor is an invisible static body along the ground line.
         const floor = this.add.zone(0, GROUND_Y, WIDTH * 2, 40).setOrigin(0);
@@ -279,6 +280,11 @@ export class Game extends Phaser.Scene {
     private endGame() {
         if (this.phase === 'over') return;
         this.phase = 'over';
-        this.scene.start('GameOver', { score: this.score });
+
+        // Freeze on the moment of getting caught, then fade out.
+        this.physics.pause();
+        this.player.anims.pause();
+        this.meanSlug.anims.pause();
+        this.time.delayedCall(300, () => goTo(this, 'GameOver', { score: this.score }));
     }
 }

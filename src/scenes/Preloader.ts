@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { CENTER_X, HEIGHT } from '../config';
-import { addBackdrop } from '../ui';
+import { addBackdrop, goTo } from '../ui';
 
 const BAR_WIDTH = 468;
 const BAR_HEIGHT = 32;
@@ -43,7 +43,7 @@ export class Preloader extends Phaser.Scene {
         this.load.image('icon_sound', 'audio.png');
         this.load.image('icon_muted', 'mute.png');
 
-        this.load.audio('menu_music', 'audio/menu_music.wav');
+        this.load.audio('menu_music', 'audio/menu_music.flac');
         this.load.audio('click2start', 'audio/click2start.wav');
         this.load.audio('blip', 'audio/blip.mp3');
     }
@@ -69,6 +69,6 @@ export class Preloader extends Phaser.Scene {
         anim('meanslugrunning', 'mean_slug', 'meanslug_', 3);
         anim('birdfly', 'bird', 'bird', 4);
 
-        this.scene.start('MainMenu');
+        goTo(this, 'MainMenu');
     }
 }

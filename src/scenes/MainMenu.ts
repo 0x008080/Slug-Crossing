@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
-import { CENTER_X, GROUND_Y, MEAN_SLUG, PLAYER, SPAWN, TITLE, WORLD_SPEED } from '../config';
+import { CENTER_X, GROUND_Y, MEAN_SLUG, NIGHT, PLAYER, SPAWN, TITLE, WORLD_SPEED } from '../config';
+import { addTwinkles, addVignette } from '../atmosphere';
+import { bestScore } from '../storage';
 import { playMusic, playSfx } from '../audio';
-import { addBackdrop, addButton, addLabel, addMuteButton, addSparkles, Backdrop, scrollBackdrop } from '../ui';
+import { addBackdrop, addButton, addLabel, addMuteButton, addSparkles, Backdrop, enterScene, goTo, scrollBackdrop } from '../ui';
 
 /** Registry key: set once the player has tapped past the "Tap to start" screen. */
 const STARTED = 'title.started';
@@ -9,21 +11,29 @@ const STARTED = 'title.started';
 /**
  * Title screen. The first visit waits for a tap, which also unlocks audio. Behind the menu
  * a small attract loop plays: the student runs, banana slugs crawl in to be collected,
- * and the mean slug lurks at the left edge.
+ * and the mean slug lurks at the left edge, lunging now and then. Stars twinkle and the
+ * screen edges are darkened for a night feel.
  */
 export class MainMenu extends Phaser.Scene {
     private backdrop: Backdrop;
     private player: Phaser.GameObjects.Sprite;
     private slugs: Phaser.GameObjects.Group;
     private sparkles: Phaser.GameObjects.Particles.ParticleEmitter;
+    private meanSlug: Phaser.GameObjects.Sprite;
+    private chase = { sway: 0, lunge: 0 };   // offsets added to the mean slug's x each frame
+    private updateTwinkles: () => void;
 
     constructor() {
         super('MainMenu');
     }
 
     create() {
-        this.backdrop = addBackdrop(this);
+        enterScene(this);
+        this.backdrop = addBackdrop(this, true);
+        this.updateTwinkles = addTwinkles(this, this.backdrop.sky);
+        addVignette(this, 4); // over the actors, under the logo, buttons and labels
         this.addLogo();
+        this.addBestScore();
         this.addActors();
         addMuteButton(this);
 
@@ -37,6 +47,8 @@ export class MainMenu extends Phaser.Scene {
 
     update(_time: number, delta: number) {
         scrollBackdrop(this.backdrop, delta);
+        this.updateTwinkles();
+        this.meanSlug.x = MEAN_SLUG.chaseX + this.chase.sway + this.chase.lunge;
 
         const step = (WORLD_SPEED + SPAWN.slugExtraSpeed) * (delta / 1000);
         for (const slug of this.slugs.getChildren() as Phaser.GameObjects.Sprite[]) {
@@ -70,26 +82,62 @@ export class MainMenu extends Phaser.Scene {
         });
     }
 
+    private addBestScore() {
+        const best = bestScore();
+        if (best > 0) addLabel(this, CENTER_X, TITLE.bestY, `BEST ${best}`, 32, '#fdc700').setDepth(5);
+    }
+
     private addActors() {
         this.player = this.add.sprite(PLAYER.homeX, GROUND_Y, 'player', 'run1')
             .setOrigin(0.5, 1).setScale(PLAYER.scale).setDepth(2)
             .play('running');
 
-        const meanSlug = this.add.sprite(MEAN_SLUG.chaseX - 30, GROUND_Y, 'mean_slug', 'meanslug_1')
+        this.meanSlug = this.add.sprite(MEAN_SLUG.chaseX, GROUND_Y, 'mean_slug', 'meanslug_1')
             .setOrigin(0.5, 1).setScale(MEAN_SLUG.scale).setDepth(2)
             .play('meanslugrunning');
+        this.chase = { sway: -30, lunge: 0 };
         this.tweens.add({
-            targets: meanSlug,
-            x: MEAN_SLUG.chaseX + 15,
+            targets: this.chase,
+            sway: 15,
             duration: 1800,
             ease: 'Sine.easeInOut',
             yoyo: true,
             repeat: -1,
         });
+        this.lungeLoop();
 
         this.slugs = this.add.group();
         this.sparkles = addSparkles(this);
         this.spawnSlugLoop();
+    }
+
+    /** Every few seconds the mean slug darts forward, and the student hops in fright. */
+    private lungeLoop() {
+        this.time.delayedCall(Phaser.Math.Between(...NIGHT.lungeDelay), () => {
+            this.meanSlug.anims.timeScale = 2;
+            this.tweens.chain({
+                targets: this.chase,
+                tweens: [
+                    { lunge: NIGHT.lungeDistance, duration: 220, ease: 'Quad.easeOut' },
+                    { lunge: NIGHT.lungeDistance, duration: 150 },
+                    { lunge: 0, duration: 700, ease: 'Sine.easeInOut' },
+                ],
+                onComplete: () => { this.meanSlug.anims.timeScale = 1; },
+            });
+
+            this.player.play('jumping');
+            this.tweens.add({
+                targets: this.player,
+                y: GROUND_Y - NIGHT.hopHeight,
+                duration: 280,
+                delay: 80,
+                ease: 'Quad.easeOut',
+                yoyo: true,
+                onComplete: () => this.player.play('running'),
+            });
+
+            this.lungeLoop();
+        });
     }
 
     private spawnSlugLoop() {
@@ -143,9 +191,9 @@ export class MainMenu extends Phaser.Scene {
     private showButtons(animate: boolean) {
         const { playY, secondY, thirdY } = TITLE.buttons;
         const buttons = [
-            addButton(this, CENTER_X, playY, 'PLAY', () => this.scene.start('Game'), 'primary'),
-            addButton(this, CENTER_X, secondY, 'Instructions', () => this.scene.start('Instructions')),
-            addButton(this, CENTER_X, thirdY, 'Credits', () => this.scene.start('Credits')),
+            addButton(this, CENTER_X, playY, 'PLAY', () => goTo(this, 'Game'), 'primary'),
+            addButton(this, CENTER_X, secondY, 'Instructions', () => goTo(this, 'Instructions')),
+            addButton(this, CENTER_X, thirdY, 'Credits', () => goTo(this, 'Credits')),
         ];
         buttons.forEach((b) => b.setDepth(5));
 

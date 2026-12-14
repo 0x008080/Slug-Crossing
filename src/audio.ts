@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { AUDIO } from './config';
+import { loadNumber, saveNumber } from './storage';
 
 // The Sound Manager outlives scenes, so one looping track can carry across screens.
 let music: Phaser.Sound.BaseSound | undefined;
@@ -30,23 +31,13 @@ export function playSfx(scene: Phaser.Scene, key: string) {
     scene.sound.play(key, { volume: AUDIO.sfxVolume });
 }
 
-const MUTE_KEY = 'slug-crossing.muted';
-
 /** Applies the mute setting saved from the last visit. Call once at boot. */
 export function restoreMute(scene: Phaser.Scene) {
-    try {
-        scene.sound.mute = localStorage.getItem(MUTE_KEY) === '1';
-    } catch {
-        // localStorage can be blocked (private mode, sandboxed iframes): just start unmuted.
-    }
+    scene.sound.mute = loadNumber('muted') === 1;
 }
 
 export function toggleMute(scene: Phaser.Scene) {
     scene.sound.mute = !scene.sound.mute;
-    try {
-        localStorage.setItem(MUTE_KEY, scene.sound.mute ? '1' : '0');
-    } catch {
-        // Not saved, but the toggle still works for this visit.
-    }
+    saveNumber('muted', scene.sound.mute ? 1 : 0);
     return scene.sound.mute;
 }

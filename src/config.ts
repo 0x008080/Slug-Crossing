@@ -29,7 +29,7 @@ export const COLORS = {
 };
 
 /** Horizontal speed of everything on the ground, in px/s. The ground texture scrolls at the same rate. */
-export const WORLD_SPEED = 180;
+export const WORLD_SPEED = 90;
 
 /** Sky parallax speed in px/s. */
 export const SKY_SPEED = 15;
@@ -82,6 +82,7 @@ export const TITLE = {
   logoScale: 0.45,
   logoFloat: 14, // px the logo drifts up and down
   tapToStartY: 1040,
+  bestY: 660, // "BEST n" under the logo; hidden until there's a score
   buttons: { playY: 960, secondY: 1075, thirdY: 1170 },
   slugDelay: [2500, 5000] as [number, number],
 };
@@ -100,6 +101,9 @@ export const AUDIO = {
   sfxVolume: 0.3,
 };
 
+/** Fade to and from black between screens. */
+export const FADE_MS = 250;
+
 /** The speaker button in the top-right corner of every screen. */
 export const MUTE_BUTTON = {
     x: WIDTH - 40,
@@ -107,4 +111,16 @@ export const MUTE_BUTTON = {
     radius: 19,
     iconScale: 0.11,
     hitSize: 76,   // tap area stays larger than the drawn button, so it's easy to hit on a phone
+};
+
+/** Title-screen night atmosphere: twinkling stars, a vignette, and the mean slug's lunges. */
+export const NIGHT = {
+  sparkleScale: 0.45, // sparkle texture is 64px; 0.45 matches the largest painted stars
+  twinkleDelay: [250, 700] as [number, number],
+  twinkleMs: 900,
+  vignetteInner: 0.35, // fraction of the screen width left untouched in the middle
+  vignetteAlpha: 0.55, // darkness at the corners
+  lungeDelay: [3500, 7000] as [number, number],
+  lungeDistance: 70,
+  hopHeight: 70, // the student hops when the mean slug lunges
 };

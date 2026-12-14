@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BACKDROP, BUTTON, CENTER_X, COLORS, GROUND_Y, MUTE_BUTTON, SKY_SPEED, WIDTH, WORLD_SPEED } from './config';
+import { BACKDROP, BUTTON, CENTER_X, COLORS, FADE_MS, GROUND_Y, MUTE_BUTTON, SKY_SPEED, WIDTH, WORLD_SPEED } from './config';
 import { playSfx, toggleMute } from './audio';
 
 export function textStyle(fontSize: number, color: string = COLORS.text): Phaser.Types.GameObjects.Text.TextStyle {
@@ -93,13 +93,33 @@ export function addMuteButton(scene: Phaser.Scene) {
     return button;
 }
 
+/** Call at the top of each scene's create(): fades in from black and re-enables input. */
+export function enterScene(scene: Phaser.Scene) {
+    scene.input.enabled = true;
+    scene.cameras.main.fadeIn(FADE_MS, 0, 0, 0);
+}
+
+/** Fades to black, then switches screens. Input is off during the fade, and repeat calls are ignored. */
+export function goTo(scene: Phaser.Scene, key: string, data?: object) {
+    const camera = scene.cameras.main;
+    if (!scene.input.enabled) return; // already leaving
+    scene.input.enabled = false;
+    camera.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => scene.scene.start(key, data));
+    camera.fadeOut(FADE_MS, 0, 0, 0);
+}
+
 export type Backdrop = {
     sky: Phaser.GameObjects.TileSprite;
     ground?: Phaser.GameObjects.TileSprite;
 };
 
-/** The sky and ground shared by every screen. */
-export function addBackdrop(scene: Phaser.Scene): Backdrop {
+/**
+ * The sky and ground shared by every screen. Pass `scrolling` for screens that call
+ * scrollBackdrop(), so the page around the game scrolls with it (and stays still otherwise).
+ */
+export function addBackdrop(scene: Phaser.Scene, scrolling = false): Backdrop {
+    document.body.classList.toggle('scrolling', scrolling);
+
     const sky = scene.add.tileSprite(0, BACKDROP.skyY, WIDTH, GROUND_Y - BACKDROP.skyY, 'background').setOrigin(0);
     sky.tilePositionX = BACKDROP.skyStartX;
 
@@ -129,9 +149,10 @@ export function addSparkles(scene: Phaser.Scene) {
 
 /** A title, a block of text and a Main Menu button: used by Credits and Instructions. */
 export function buildInfoScreen(scene: Phaser.Scene, title: string, body: string, bodySize: number) {
+    enterScene(scene);
     addBackdrop(scene);
     addLabel(scene, CENTER_X, 200, title, 33, COLORS.accent);
     addLabel(scene, CENTER_X, 500, body, bodySize);
-    addButton(scene, CENTER_X, BUTTON.backY, 'Main Menu', () => scene.scene.start('MainMenu'));
+    addButton(scene, CENTER_X, BUTTON.backY, 'Main Menu', () => goTo(scene, 'MainMenu'));
     addMuteButton(scene);
 }
