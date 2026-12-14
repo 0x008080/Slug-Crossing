@@ -10,16 +10,22 @@ export const GROUND_Y = 850;
 
 /** The background image is 2100x1080; this is the slice of it shown on screen. */
 export const BACKDROP = {
-    skyY: -156,          // places the sky's horizon where the original layout had it
-    skyStartX: 538,      // initial horizontal tile offset into the sky texture
-    groundHeight: 459,   // height of ground.png
+  skyY: -156, // places the sky's horizon where the original layout had it
+  skyStartX: 538, // initial horizontal tile offset into the sky texture
+  groundHeight: 459, // height of ground.png
 };
 
 export const COLORS = {
-    text: '#ffffff',
-    accent: '#fcff33',   // banana-slug yellow: buttons and highlights
-    hover: '#6d7fe9',
-    stroke: '#000000',
+  text: "#ffffff",
+  accent: "#fcff33", // banana-slug yellow: text highlights
+  stroke: "#000000",
+  // UCSC navy and gold, for buttons
+  navy: 0x003c6c,
+  navyHover: 0x0b5794,
+  gold: 0xfdc700,
+  goldHover: 0xffdb4d,
+  navyText: "#003c6c",
+  goldText: "#fdc700",
 };
 
 /** Horizontal speed of everything on the ground, in px/s. The ground texture scrolls at the same rate. */
@@ -29,44 +35,76 @@ export const WORLD_SPEED = 180;
 export const SKY_SPEED = 15;
 
 export const PLAYER = {
-    scale: 2,
-    introX: 100,          // where the player runs in place during the intro
-    homeX: 300,           // where the player settles once the run starts
-    gravity: 300,
-    jumpVelocity: -215,
-    doubleJumpDelayMs: 500, // time after the first jump before the air jump is allowed
-    recoverSpeed: 20,      // px/s the player climbs back toward homeX after a knockback
-    knockback: 100,        // px lost when hitting a rock
-    knockbackMs: 150,
-    rollMs: 1100,          // how long the roll animation plays after a rock hit
-    // Physics body, in unscaled frame pixels (frames are 48x48; the character occupies x 3-28, y 18-48)
-    body: { width: 22, height: 30, offsetX: 5, offsetY: 18 },
+  scale: 2,
+  introX: 100, // where the player runs in place during the intro
+  homeX: 300, // where the player settles once the run starts
+  gravity: 300,
+  jumpVelocity: -215,
+  doubleJumpDelayMs: 500, // time after the first jump before the air jump is allowed
+  recoverSpeed: 20, // px/s the player climbs back toward homeX after a knockback
+  knockback: 100, // px lost when hitting a rock
+  knockbackMs: 150,
+  rollMs: 1100, // how long the roll animation plays after a rock hit
+  // Physics body, in unscaled frame pixels (frames are 48x48; the character occupies x 3-28, y 18-48)
+  body: { width: 22, height: 30, offsetX: 5, offsetY: 18 },
 };
 
 export const MEAN_SLUG = {
-    scale: 1.25,
-    introX: -100,         // off screen during the intro
-    chaseX: 100,          // where it waits once the run starts
+  scale: 1.25,
+  introX: -100, // off screen during the intro
+  chaseX: 100, // where it waits once the run starts
 };
 
 export const INTRO = {
-    firstMessageMs: 2900,
-    secondMessageDelayMs: 3000,
-    secondMessageMs: 3000,
-    enterMs: 2000,         // player and mean slug slide into position
+  firstMessageMs: 2900,
+  secondMessageDelayMs: 3000,
+  secondMessageMs: 3000,
+  enterMs: 2000, // player and mean slug slide into position
 };
 
 /** Delay ranges in ms between spawns, picked at random each time. */
 export const SPAWN = {
-    spawnX: WIDTH + 100,
-    despawnX: -100,
-    slugDelay: [3000, 12000] as [number, number],
-    slugExtraSpeed: 20,   // banana slugs crawl toward the player a little faster than the ground
-    rockDelay: [1000, 5500] as [number, number],
-    bushDelay: [3000, 20000] as [number, number],
+  spawnX: WIDTH + 100,
+  despawnX: -100,
+  slugDelay: [3000, 12000] as [number, number],
+  slugExtraSpeed: 20, // banana slugs crawl toward the player a little faster than the ground
+  rockDelay: [1000, 5500] as [number, number],
+  bushDelay: [3000, 20000] as [number, number],
 };
 
-export const ROCK_KEYS = ['rock_1', 'rock_2', 'rock_3'];
-export const BUSH_KEYS = ['bush_1', 'bush_2'];
+export const ROCK_KEYS = ["rock_1", "rock_2", "rock_3"];
+export const BUSH_KEYS = ["bush_1", "bush_2"];
 
 export const SCORE_HUD = { x: CENTER_X, y: 200 };
+
+export const TITLE = {
+  logoY: 360,
+  logoScale: 0.45,
+  logoFloat: 14, // px the logo drifts up and down
+  tapToStartY: 1040,
+  buttons: { playY: 960, secondY: 1075, thirdY: 1170 },
+  slugDelay: [2500, 5000] as [number, number],
+};
+
+/** Buttons sit in the ground area, below the actors, where thumbs reach on a phone. */
+export const BUTTON = {
+  primary: { width: 340, height: 96, fontSize: 42 },
+  secondary: { width: 300, height: 74, fontSize: 28 },
+  radius: 22,
+  border: 5,
+  backY: 1060, // the single Main Menu button on the other screens
+};
+
+export const AUDIO = {
+  musicVolume: 0.25,
+  sfxVolume: 0.3,
+};
+
+/** The speaker button in the top-right corner of every screen. */
+export const MUTE_BUTTON = {
+    x: WIDTH - 40,
+    y: 40,
+    radius: 19,
+    iconScale: 0.11,
+    hitSize: 76,   // tap area stays larger than the drawn button, so it's easy to hit on a phone
+};

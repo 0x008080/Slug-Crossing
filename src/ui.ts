@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { BACKDROP, CENTER_X, COLORS, GROUND_Y, WIDTH } from './config';
+import { BACKDROP, BUTTON, CENTER_X, COLORS, GROUND_Y, MUTE_BUTTON, SKY_SPEED, WIDTH, WORLD_SPEED } from './config';
+import { playSfx, toggleMute } from './audio';
 
 export function textStyle(fontSize: number, color: string = COLORS.text): Phaser.Types.GameObjects.Text.TextStyle {
     return {
@@ -17,19 +18,88 @@ export function addLabel(scene: Phaser.Scene, x: number, y: number, text: string
     return scene.add.text(x, y, text, textStyle(fontSize, color)).setOrigin(0.5);
 }
 
-/** A text button with a hover color that fires once when pressed. */
-export function addButton(scene: Phaser.Scene, x: number, y: number, label: string, onPress: () => void, fontSize = 33) {
-    const button = addLabel(scene, x, y, label, fontSize, COLORS.accent).setInteractive({ useHandCursor: true });
+type ButtonSize = 'primary' | 'secondary';
 
-    button.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => button.setColor(COLORS.hover));
-    button.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => button.setColor(COLORS.accent));
-    button.once(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, onPress);
+/**
+ * A rounded navy-and-gold button. The primary one is filled gold to stand out.
+ * Pressing it plays a blip, squashes it briefly, then calls `onPress` once.
+ */
+export function addButton(scene: Phaser.Scene, x: number, y: number, label: string, onPress: () => void, size: ButtonSize = 'secondary') {
+    const { width, height, fontSize } = BUTTON[size];
+    const primary = size === 'primary';
+    const fill = primary ? COLORS.gold : COLORS.navy;
+    const fillHover = primary ? COLORS.goldHover : COLORS.navyHover;
+    const edge = primary ? COLORS.navy : COLORS.gold;
+
+    const bg = scene.add.graphics();
+    const draw = (color: number) => {
+        bg.clear();
+        bg.fillStyle(0x000000, 0.35).fillRoundedRect(-width / 2 + 4, -height / 2 + 6, width, height, BUTTON.radius);
+        bg.fillStyle(color, 1).fillRoundedRect(-width / 2, -height / 2, width, height, BUTTON.radius);
+        bg.lineStyle(BUTTON.border, edge, 1).strokeRoundedRect(-width / 2, -height / 2, width, height, BUTTON.radius);
+    };
+    draw(fill);
+
+    const text = scene.add.text(0, 0, label, {
+        fontFamily: 'Arial Black',
+        fontSize,
+        color: primary ? COLORS.navyText : COLORS.goldText,
+    }).setOrigin(0.5);
+
+    const button = scene.add.container(x, y, [bg, text])
+        .setSize(width, height)
+        .setInteractive({ useHandCursor: true });
+
+    button.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OVER, () => draw(fillHover));
+    button.on(Phaser.Input.Events.GAMEOBJECT_POINTER_OUT, () => draw(fill));
+    button.once(Phaser.Input.Events.GAMEOBJECT_POINTER_UP, () => {
+        button.disableInteractive();
+        playSfx(scene, 'blip');
+        scene.tweens.add({
+            targets: button,
+            scale: 0.92,
+            duration: 70,
+            yoyo: true,
+            onComplete: onPress,
+        });
+    });
 
     return button;
 }
 
-/** The sky and ground shared by every screen. The game scene scrolls them. */
-export function addBackdrop(scene: Phaser.Scene) {
+/**
+ * The speaker toggle in the top-right corner. Click or tap it, or press M.
+ * The setting is saved, so it carries across screens and visits.
+ */
+export function addMuteButton(scene: Phaser.Scene) {
+    const { x, y, radius, iconScale, hitSize } = MUTE_BUTTON;
+    const backing = scene.add.circle(0, 0, radius, 0xffffff, 0.85).setStrokeStyle(2, COLORS.navy);
+    const icon = scene.add.image(0, 0, scene.sound.mute ? 'icon_muted' : 'icon_sound').setScale(iconScale);
+
+    const button = scene.add.container(x, y, [backing, icon])
+        .setSize(hitSize, hitSize)
+        .setDepth(20)
+        .setInteractive({ useHandCursor: true });
+
+    const toggle = () => {
+        const muted = toggleMute(scene);
+        icon.setTexture(muted ? 'icon_muted' : 'icon_sound');
+        scene.tweens.add({ targets: button, scale: 0.88, duration: 60, yoyo: true });
+    };
+
+    button.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, toggle);
+    scene.input.keyboard?.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'M', toggle);
+
+    return button;
+}
+
+export type Backdrop = {
+    sky: Phaser.GameObjects.TileSprite;
+    ground?: Phaser.GameObjects.TileSprite;
+};
+
+/** The sky and ground shared by every screen. */
+export function addBackdrop(scene: Phaser.Scene): Backdrop {
     const sky = scene.add.tileSprite(0, BACKDROP.skyY, WIDTH, GROUND_Y - BACKDROP.skyY, 'background').setOrigin(0);
     sky.tilePositionX = BACKDROP.skyStartX;
 
@@ -40,10 +110,28 @@ export function addBackdrop(scene: Phaser.Scene) {
     return { sky, ground };
 }
 
+/** Scrolls the backdrop as if running: call from update(). */
+export function scrollBackdrop({ sky, ground }: Backdrop, delta: number) {
+    const dt = delta / 1000;
+    sky.tilePositionX += SKY_SPEED * dt;
+    if (ground) ground.tilePositionX += WORLD_SPEED * dt;
+}
+
+/** The star burst shown when a banana slug is collected. */
+export function addSparkles(scene: Phaser.Scene) {
+    return scene.add.particles(0, 0, 'star', {
+        speed: 200,
+        scale: { start: 1, end: 0 },
+        blendMode: Phaser.BlendModes.ADD,
+        emitting: false,
+    }).setDepth(3);
+}
+
 /** A title, a block of text and a Main Menu button: used by Credits and Instructions. */
 export function buildInfoScreen(scene: Phaser.Scene, title: string, body: string, bodySize: number) {
     addBackdrop(scene);
     addLabel(scene, CENTER_X, 200, title, 33, COLORS.accent);
     addLabel(scene, CENTER_X, 500, body, bodySize);
-    addButton(scene, CENTER_X, 800, 'Main Menu', () => scene.scene.start('MainMenu'));
+    addButton(scene, CENTER_X, BUTTON.backY, 'Main Menu', () => scene.scene.start('MainMenu'));
+    addMuteButton(scene);
 }

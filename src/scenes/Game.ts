@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import {
     BUSH_KEYS, CENTER_X, COLORS, GROUND_Y, INTRO, MEAN_SLUG, PLAYER, ROCK_KEYS,
-    SCORE_HUD, SKY_SPEED, SPAWN, WIDTH, WORLD_SPEED,
+    SCORE_HUD, SPAWN, WIDTH, WORLD_SPEED,
 } from '../config';
-import { addBackdrop, addLabel } from '../ui';
+import { stopMusic } from '../audio';
+import { addBackdrop, addLabel, addMuteButton, addSparkles, Backdrop, scrollBackdrop } from '../ui';
 
 type Phase = 'intro' | 'running' | 'over';
 type ArcadeSprite = Phaser.Physics.Arcade.Sprite;
@@ -19,8 +20,7 @@ export class Game extends Phaser.Scene {
     private phase: Phase;
     private score: number;
 
-    private sky: Phaser.GameObjects.TileSprite;
-    private ground: Phaser.GameObjects.TileSprite;
+    private backdrop: Backdrop;
 
     private player: ArcadeSprite;
     private meanSlug: ArcadeSprite;
@@ -54,9 +54,8 @@ export class Game extends Phaser.Scene {
     }
 
     create() {
-        const backdrop = addBackdrop(this);
-        this.sky = backdrop.sky;
-        this.ground = backdrop.ground!;
+        stopMusic();
+        this.backdrop = addBackdrop(this);
 
         // The floor is an invisible static body along the ground line.
         const floor = this.add.zone(0, GROUND_Y, WIDTH * 2, 40).setOrigin(0);
@@ -76,25 +75,19 @@ export class Game extends Phaser.Scene {
         this.physics.add.overlap(this.player, this.rocks, (_p, rock) => this.hitRock(rock as ArcadeImage));
         this.physics.add.overlap(this.player, this.meanSlug, () => this.endGame(), () => this.phase === 'running');
 
-        this.sparkles = this.add.particles(0, 0, 'star', {
-            speed: 200,
-            scale: { start: 1, end: 0 },
-            blendMode: Phaser.BlendModes.ADD,
-            emitting: false,
-        }).setDepth(3);
+        this.sparkles = addSparkles(this);
 
         this.scoreText = addLabel(this, SCORE_HUD.x, SCORE_HUD.y, '0', 50).setDepth(10).setVisible(false);
 
-        this.input.on(Phaser.Input.Events.POINTER_DOWN, this.jump, this);
+        addMuteButton(this);
+        this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onPointerDown, this);
         this.input.keyboard?.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'SPACE', this.jump, this);
 
         this.playIntro();
     }
 
     update(_time: number, delta: number) {
-        const dt = delta / 1000;
-        this.sky.tilePositionX += SKY_SPEED * dt;
-        this.ground.tilePositionX += WORLD_SPEED * dt;
+        scrollBackdrop(this.backdrop, delta);
 
         this.updatePlayer();
         this.despawnOffscreen();
@@ -211,6 +204,11 @@ export class Game extends Phaser.Scene {
     }
 
     // ---- player ------------------------------------------------------------
+
+    private onPointerDown(_pointer: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) {
+        if (over.length > 0) return; // tapped the mute button, not the screen
+        this.jump();
+    }
 
     private jump() {
         if (this.phase === 'over') return;

@@ -32,7 +32,6 @@ export class Preloader extends Phaser.Scene {
 
         this.load.image('logo', 'slug-crossing.png');
         this.load.image('ground', 'ground.png');
-        this.load.image('idle_player', 'player/player.png');
         this.load.image('star', 'star.png');
 
         this.load.image('rock_1', 'obstacles/rock1.png');
@@ -40,11 +39,18 @@ export class Preloader extends Phaser.Scene {
         this.load.image('rock_3', 'obstacles/rock3.png');
         this.load.image('bush_1', 'obstacles/bush1.png');
         this.load.image('bush_2', 'obstacles/bush2.png');
+
+        this.load.image('icon_sound', 'audio.png');
+        this.load.image('icon_muted', 'mute.png');
+
+        this.load.audio('menu_music', 'audio/menu_music.wav');
+        this.load.audio('click2start', 'audio/click2start.wav');
+        this.load.audio('blip', 'audio/blip.mp3');
     }
 
     create() {
         // The character art is pixel art shown at 1.25-2x: keep it crisp instead of blurred.
-        for (const key of ['player', 'idle_player', 'slug', 'mean_slug', 'bird', 'bush_1', 'bush_2']) {
+        for (const key of ['player', 'slug', 'mean_slug', 'bird', 'bush_1', 'bush_2', 'icon_sound', 'icon_muted']) {
             this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
         }
 
