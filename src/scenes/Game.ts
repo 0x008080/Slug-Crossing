@@ -1,322 +1,286 @@
-import { Scene } from 'phaser';
+import Phaser from 'phaser';
+import {
+    BUSH_KEYS, CENTER_X, COLORS, GROUND_Y, INTRO, MEAN_SLUG, PLAYER, ROCK_KEYS,
+    SCORE_HUD, SKY_SPEED, SPAWN, WIDTH, WORLD_SPEED,
+} from '../config';
+import { addBackdrop, addLabel } from '../ui';
 
-export class Game extends Scene {
-    camera: Phaser.Cameras.Scene2D.Camera;
-    background: Phaser.GameObjects.TileSprite;
+type Phase = 'intro' | 'running' | 'over';
+type ArcadeSprite = Phaser.Physics.Arcade.Sprite;
+type ArcadeImage = Phaser.Physics.Arcade.Image;
 
-    ground: Phaser.Physics.Arcade.StaticGroup;
-    ground_image: Phaser.GameObjects.TileSprite;
+/**
+ * The run. The player is chased by the mean slug: rocks knock the player back toward it,
+ * and the player slowly recovers toward PLAYER.homeX. Getting caught ends the game.
+ *
+ * Flow: intro (instructions, nothing spawns) -> running (spawners on) -> over (to GameOver).
+ */
+export class Game extends Phaser.Scene {
+    private phase: Phase;
+    private score: number;
 
-    player: Phaser.Physics.Arcade.Sprite;
-    mean_slug: Phaser.Physics.Arcade.Sprite;
+    private sky: Phaser.GameObjects.TileSprite;
+    private ground: Phaser.GameObjects.TileSprite;
 
-    slugs: any;
-    bushes: any;
-    rocks: any;
-    birds: any;
+    private player: ArcadeSprite;
+    private meanSlug: ArcadeSprite;
 
-    player_speed: number = 0;
+    private slugs: Phaser.Physics.Arcade.Group;
+    private rocks: Phaser.Physics.Arcade.Group;
+    private bushes: Phaser.Physics.Arcade.Group;
 
-    gravity_y: number = 300;
+    private scoreText: Phaser.GameObjects.Text;
+    private sparkles: Phaser.GameObjects.Particles.ParticleEmitter;
 
-    bg_x: number = 512;
-    bg_y: number = 384;
-    started: boolean = false;
-    y_axis: number = 812;
-
-    txt_instructions_one: string = "TAP screen to \njump and avoid ROCKS";
-    txt_instructions_two: string = "Collect as many";
-    txt_instructions_three: string = "Banana Slugs";
-    txt_instructions_four: string = "as you can";
-
-    text_box_one: any;
-    text_box_two: any;
-    text_box_three: any;
-    text_box_four: any;
-
-    score_hud: any;
-    private score: number = 0;
-
-    emitter: any;
-
-    space_bar: any;
-    jumping: boolean = false;
-    jump_velocity: number = -215;
-
-    recent_time: any;
-    
-    bushTimeout: any;
-    rockTimeout: any;
-    birdTimeout: any;
-    slugTimeout: any;
-    playTimeout: any;
-    
-    init() {
-        this.score = 0;
-    }
+    private lastJumpAt = 0;
+    private airJumpUsed = false;
+    private wasOnGround = true;
+    private stunned = false;              // true while the knockback slide plays
+    private rollTimer?: Phaser.Time.TimerEvent;
 
     constructor() {
         super('Game');
     }
 
-    startGame() {
-
-        this.tweens.add({
-            targets: this.player,
-            duration: 2000,
-            x: '+=160',
-        });
-
-        this.tweens.add({
-            targets: this.mean_slug,
-            duration: 2000,
-            x: '+=200',
-        });
-
-        this.mean_slug.play('meanslugrunning');
-    }
-
-    displayText() {
-
-        this.text_box_one = this.add.text(200, 400, this.txt_instructions_one, {
-            fontFamily: 'Arial Black', fontSize: 30, color: '#ffffff',
-            stroke: '#000000', strokeThickness: 8,
-            align: 'center'
-        });
-
-        this.tweens.add({
-            targets: this.text_box_one,
-            duration: 2900,
-            y: '+=50',
-            onComplete: () => { this.text_box_one.destroy() }
-        })
-
-
-        setTimeout(() => {
-            this.text_box_two = this.add.text(240, 400, this.txt_instructions_two, {
-                fontFamily: 'Arial Black', fontSize: 30, color: '#ffffff',
-                stroke: '#000000', strokeThickness: 8,
-                align: 'center'
-            });
-
-            this.text_box_three = this.add.text(260, 440, this.txt_instructions_three, {
-                fontFamily: 'Arial Black', fontSize: 30, color: '#fcff33',
-                stroke: '#000000', strokeThickness: 8,
-                align: 'center'
-            });
-
-            this.text_box_four = this.add.text(280, 480, this.txt_instructions_four, {
-                fontFamily: 'Arial Black', fontSize: 30, color: '#ffffff',
-                stroke: '#000000', strokeThickness: 8,
-                align: 'center'
-            });
-
-            this.tweens.add({
-                targets: [this.text_box_two, this.text_box_three, this.text_box_four],
-                duration: 3000,
-                y: '+=50',
-                onComplete: () => {
-                    this.text_box_two.destroy();
-                    this.text_box_three.destroy();
-                    this.text_box_four.destroy();
-                    this.score_hud.setVisible(true);
-                    this.score = 0;
-                    this.started = true;
-                    //this.input.on('pointerdown', this.jump, this);
-                }
-            })
-        }, 3000);
-    }
-
-
-    jump() {
-        this.player.play('jumping');
-
-        if (this.player.body?.touching.down) {
-            this.player.setVelocityY(this.jump_velocity);
-            this.recent_time = this.game.getTime();
-
-        } else if (this.player.body?.touching.down == false && ((this.game.getTime() - this.recent_time) > 500) && this.jumping == false) {
-            this.jumping = true;
-            this.player.setVelocityY(this.jump_velocity);
-        }
-
-
-        setTimeout(() => {
-            this.player.play('running');
-        }, 1750);
-    }
-
-    collectSlug(player: any, slug: any) {
-
-        this.emitter.emitParticleAt(this.player.x, this.player.y, 5);
-        slug.destroy();
-
-        this.updateScore();
-    }
-
-    updateScore() {
-        this.score += 1;
-
-        this.score_hud.destroy();
-
-        this.score_hud = this.add.text(350, 200, this.score.toString(), {
-            fontFamily: 'Arial Black', fontSize: 50, color: '#ffffff',
-            stroke: '#000000', strokeThickness: 8,
-            align: 'center'
-        });
-    }
-
-    destroyRock(player: any, rock: any) {
-            this.player.anims.play('rolling');
-
-            this.player_speed = 0;
-            this.player.x -= 100;
-            this.player.setVelocityX(this.player_speed);
-
-            setTimeout(() => {
-               this.playTimeout = this.player.anims.play('running');
-            }, 1100);
-
-        rock.destroy();
-    }
-
-    spawnSlugs() {
-        const slug = this.slugs.create(1000, this.y_axis, 'slug');
-        slug.setGravityY(this.gravity_y).setGravityX(-20);
-        slug.anims.play('slugwalk');
-        this.physics.add.overlap(this.player, slug, this.collectSlug.bind(this), undefined, this);
-
-       this.slugTimeout = setTimeout(() => {
-            this.spawnSlugs();
-        }, Phaser.Math.Between(3000, 12000));
-    }
-
-    spawnBushes() {
-        const num: number = Phaser.Math.Between(1, 2);
-
-        const bush = this.bushes.create(1000, this.y_axis, `bush_${num.toString()}`);
-        bush.setGravityY(this.gravity_y).setGravityX(-10);
-        bush.setDepth(0);
-
-        this.bushTimeout = setTimeout(() => {
-            this.spawnBushes();
-        }, Phaser.Math.Between(3000, 20000));
-    }
-
-    spawnBirds() {
-
-    }
-
-    spawnRocks() {
-        const num: number = Phaser.Math.Between(1, 2);
-        const rock = this.rocks.create(1000, this.y_axis, `rock_${num.toString()}`)
-        rock.setGravityY(this.gravity_y).setGravityX(-30).setScale(0.023);
-        this.physics.add.overlap(this.player, rock, this.destroyRock.bind(this), undefined, this);
-
-        this.rockTimeout = setTimeout(() => {
-            this.spawnRocks();
-        }, Phaser.Math.Between(1000, 5500));
-    }
-
-    endGame() {
-        this.slugs.destroy();
-        this.rocks.destroy();
-        this.bushes.destroy();
-
-        clearTimeout(this.bushTimeout);
-        clearTimeout(this.slugTimeout);
-        clearTimeout(this.rockTimeout);
-        clearTimeout(this.playTimeout);
-
-        this.scene.start('GameOver', { score: this.score});
+    init() {
+        // Scene instances are reused between runs, so reset every bit of state here.
+        this.phase = 'intro';
+        this.score = 0;
+        this.lastJumpAt = 0;
+        this.airJumpUsed = false;
+        this.wasOnGround = true;
+        this.stunned = false;
+        this.rollTimer = undefined;
     }
 
     create() {
-        this.camera = this.cameras.main;
-        this.background = this.add.tileSprite(this.bg_x, this.bg_y, 0, 0, 'background').setInteractive();
+        const backdrop = addBackdrop(this);
+        this.sky = backdrop.sky;
+        this.ground = backdrop.ground!;
 
-        this.player = this.physics.add.sprite(100, this.y_axis - 20, 'player').setScale(2).refreshBody();
-        this.player.setCollideWorldBounds(true);
-        this.player.setGravityY(this.gravity_y);
-        this.player.setDepth(1);
-        this.player.body?.setSize(20, 42);
-        this.player.body?.setOffset(10, 5);
+        // The floor is an invisible static body along the ground line.
+        const floor = this.add.zone(0, GROUND_Y, WIDTH * 2, 40).setOrigin(0);
+        this.physics.add.existing(floor, true);
 
-        this.emitter = this.add.particles(0, 0, 'star', {
+        this.createPlayer();
+        this.createMeanSlug();
+        this.physics.add.collider(this.player, floor);
+
+        const groundObjects = { allowGravity: false, immovable: true };
+        this.bushes = this.physics.add.group(groundObjects);
+        this.rocks = this.physics.add.group(groundObjects);
+        this.slugs = this.physics.add.group(groundObjects);
+
+        // One overlap per group, instead of one per spawned object.
+        this.physics.add.overlap(this.player, this.slugs, (_p, slug) => this.collectSlug(slug as ArcadeSprite));
+        this.physics.add.overlap(this.player, this.rocks, (_p, rock) => this.hitRock(rock as ArcadeImage));
+        this.physics.add.overlap(this.player, this.meanSlug, () => this.endGame(), () => this.phase === 'running');
+
+        this.sparkles = this.add.particles(0, 0, 'star', {
             speed: 200,
             scale: { start: 1, end: 0 },
-            blendMode: 'ADD',
-            frequency: -1
-        });
+            blendMode: Phaser.BlendModes.ADD,
+            emitting: false,
+        }).setDepth(3);
 
-        this.ground = this.physics.add.staticGroup();
-        this.ground.create(0, 1080, 'ground');
-        this.physics.add.collider(this.player, this.ground);
+        this.scoreText = addLabel(this, SCORE_HUD.x, SCORE_HUD.y, '0', 50).setDepth(10).setVisible(false);
 
-        this.ground_image = this.add.tileSprite(0, 1080, 0, 0, 'ground').setInteractive();
+        this.input.on(Phaser.Input.Events.POINTER_DOWN, this.jump, this);
+        this.input.keyboard?.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'SPACE', this.jump, this);
 
-        this.mean_slug = this.physics.add.sprite(-100, this.y_axis + 5, 'mean_slug').setScale(1.25).refreshBody().setDepth(1);
-        this.physics.add.collider(this.player, this.mean_slug);
-        this.input.on('pointerdown', this.jump, this);
-
-        // Go Slugs
-        this.slugs = this.physics.add.group();
-        this.physics.add.collider(this.slugs, this.ground);
-
-        // Bushes
-        this.bushes = this.physics.add.group();
-        this.physics.add.collider(this.bushes, this.ground);
-
-        // Rocks
-        this.rocks = this.physics.add.group();
-        this.physics.add.collider(this.rocks, this.ground);
-
-        // Bird
-        this.birds = this.physics.add.group();
-        this.physics.add.collider(this.birds, this.ground);
-
-
-        this.score_hud = this.add.text(350, 200, this.score.toString(), {
-            fontFamily: 'Arial Black', fontSize: 50, color: '#ffffff',
-            stroke: '#000000', strokeThickness: 8,
-            align: 'center'
-        });
-
-        // On Game Start
-        this.player.play('running');
-        this.displayText();
-
-        // Testing
-        //this.started = true;
-        //setTimeout(() => { this.startGame() }, 1000);
-
-        // Prod
-        setTimeout(() => { this.startGame() }, 6000);
-        this.spawnSlugs();
-        this.spawnBushes();
-        this.spawnRocks();
+        this.playIntro();
     }
 
-    update() {
+    update(_time: number, delta: number) {
+        const dt = delta / 1000;
+        this.sky.tilePositionX += SKY_SPEED * dt;
+        this.ground.tilePositionX += WORLD_SPEED * dt;
 
-        this.background.tilePositionX += 0.25;
-        this.ground_image.tilePositionX += 0.5;
+        this.updatePlayer();
+        this.despawnOffscreen();
+    }
 
-        if (this.player.body?.touching.down) {
-            this.jumping = false;
+    // ---- setup -------------------------------------------------------------
+
+    private createPlayer() {
+        const { body } = PLAYER;
+        this.player = this.physics.add.sprite(PLAYER.introX, GROUND_Y, 'player', 'run1')
+            .setOrigin(0.5, 1)
+            .setScale(PLAYER.scale)
+            .setGravityY(PLAYER.gravity)
+            .setCollideWorldBounds(true)
+            .setDepth(2);
+        this.player.body!.setSize(body.width, body.height, false);
+        this.player.body!.setOffset(body.offsetX, body.offsetY);
+        this.player.play('running');
+    }
+
+    private createMeanSlug() {
+        this.meanSlug = this.physics.add.sprite(MEAN_SLUG.introX, GROUND_Y, 'mean_slug', 'meanslug_1')
+            .setOrigin(0.5, 1)
+            .setScale(MEAN_SLUG.scale)
+            .setImmovable(true)
+            .setDepth(2);
+        (this.meanSlug.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
+    }
+
+    // ---- intro -------------------------------------------------------------
+
+    private playIntro() {
+        const first = addLabel(this, CENTER_X, 400, 'TAP screen to\njump and avoid ROCKS', 30);
+        this.tweens.add({
+            targets: first,
+            y: '+=50',
+            duration: INTRO.firstMessageMs,
+            onComplete: () => first.destroy(),
+        });
+
+        this.time.delayedCall(INTRO.secondMessageDelayMs, () => {
+            const lines = [
+                addLabel(this, CENTER_X, 400, 'Collect as many', 30),
+                addLabel(this, CENTER_X, 440, 'Banana Slugs', 30, COLORS.accent),
+                addLabel(this, CENTER_X, 480, 'as you can', 30),
+            ];
+            this.tweens.add({
+                targets: lines,
+                y: '+=50',
+                duration: INTRO.secondMessageMs,
+                onComplete: () => {
+                    lines.forEach((line) => line.destroy());
+                    this.startRun();
+                },
+            });
+        });
+    }
+
+    private startRun() {
+        this.tweens.add({ targets: this.player, x: PLAYER.homeX, duration: INTRO.enterMs });
+        this.tweens.add({ targets: this.meanSlug, x: MEAN_SLUG.chaseX, duration: INTRO.enterMs });
+        this.meanSlug.play('meanslugrunning');
+
+        this.scoreText.setVisible(true);
+
+        // Rocks wait until the player has finished moving into position.
+        this.time.delayedCall(INTRO.enterMs, () => {
+            this.phase = 'running';
+            this.repeatEvery(SPAWN.rockDelay, () => this.spawnRock());
+        });
+        this.repeatEvery(SPAWN.slugDelay, () => this.spawnSlug());
+        this.repeatEvery(SPAWN.bushDelay, () => this.spawnBush());
+    }
+
+    // ---- spawning ----------------------------------------------------------
+
+    /** Calls `fn` over and over, waiting a random time from `range` before each call. */
+    private repeatEvery(range: [number, number], fn: () => void) {
+        this.time.delayedCall(Phaser.Math.Between(...range), () => {
+            if (this.phase === 'over') return;
+            fn();
+            this.repeatEvery(range, fn);
+        });
+    }
+
+    // Atlas textures must be given a frame: without one the sprite (and its physics body) is the whole sheet.
+    private spawnOnGround(group: Phaser.Physics.Arcade.Group, speed: number, key: string, frame?: string) {
+        const obj = group.create(SPAWN.spawnX, GROUND_Y, key, frame) as ArcadeSprite;
+        obj.setOrigin(0.5, 1);
+        obj.setVelocityX(-speed);
+        return obj;
+    }
+
+    private spawnSlug() {
+        const slug = this.spawnOnGround(this.slugs, WORLD_SPEED + SPAWN.slugExtraSpeed, 'slug', 'slug1');
+        slug.setDepth(2).play('slugwalk');
+    }
+
+    private spawnRock() {
+        this.spawnOnGround(this.rocks, WORLD_SPEED, Phaser.Utils.Array.GetRandom(ROCK_KEYS)).setDepth(2);
+    }
+
+    private spawnBush() {
+        // Bushes are scenery: drawn behind the player and never collided with.
+        this.spawnOnGround(this.bushes, WORLD_SPEED, Phaser.Utils.Array.GetRandom(BUSH_KEYS)).setDepth(1);
+    }
+
+    private despawnOffscreen() {
+        for (const group of [this.slugs, this.rocks, this.bushes]) {
+            for (const obj of group.getChildren() as ArcadeImage[]) {
+                if (obj.x < SPAWN.despawnX) obj.destroy();
+            }
         }
+    }
 
-        if(this.physics.overlap(this.player, this.mean_slug) == true) {
-            this.endGame();
-        }
+    // ---- player ------------------------------------------------------------
 
-        if(this.player.x < 320) {
-            this.player.setVelocityX(this.player_speed);
-            this.player_speed += 0.03;
+    private jump() {
+        if (this.phase === 'over') return;
+
+        const body = this.player.body as Phaser.Physics.Arcade.Body;
+        const now = this.time.now;
+
+        if (body.blocked.down) {
+            this.lastJumpAt = now;
+        } else if (!this.airJumpUsed && now - this.lastJumpAt > PLAYER.doubleJumpDelayMs) {
+            this.airJumpUsed = true;
         } else {
-            this.player_speed = 0;
-            this.player.setVelocityX(this.player_speed);
+            return;
         }
+
+        this.player.setVelocityY(PLAYER.jumpVelocity);
+        if (!this.rollTimer) this.player.play('jumping');
+    }
+
+    private updatePlayer() {
+        const body = this.player.body as Phaser.Physics.Arcade.Body;
+        const onGround = body.blocked.down;
+
+        if (onGround && !this.wasOnGround) {
+            this.airJumpUsed = false;
+            if (!this.rollTimer) this.player.play('running');
+        }
+        this.wasOnGround = onGround;
+
+        // After a knockback, creep back toward the home position.
+        if (this.phase === 'running' && !this.stunned) {
+            const behind = this.player.x < PLAYER.homeX;
+            this.player.setVelocityX(behind ? PLAYER.recoverSpeed : 0);
+            if (!behind) this.player.x = PLAYER.homeX;
+        }
+    }
+
+    private collectSlug(slug: ArcadeSprite) {
+        this.sparkles.emitParticleAt(this.player.x, this.player.y - this.player.displayHeight / 2, 5);
+        slug.destroy();
+
+        this.score += 1;
+        this.scoreText.setText(String(this.score));
+    }
+
+    private hitRock(rock: ArcadeImage) {
+        rock.destroy();
+
+        this.stunned = true;
+        this.player.setVelocityX(0);
+        this.tweens.add({
+            targets: this.player,
+            x: this.player.x - PLAYER.knockback,
+            duration: PLAYER.knockbackMs,
+            ease: 'Quad.easeOut',
+            onComplete: () => { this.stunned = false; },
+        });
+
+        this.player.play('rolling');
+        this.rollTimer?.remove();
+        this.rollTimer = this.time.delayedCall(PLAYER.rollMs, () => {
+            this.rollTimer = undefined;
+            const onGround = (this.player.body as Phaser.Physics.Arcade.Body).blocked.down;
+            this.player.play(onGround ? 'running' : 'jumping');
+        });
+    }
+
+    private endGame() {
+        if (this.phase === 'over') return;
+        this.phase = 'over';
+        this.scene.start('GameOver', { score: this.score });
     }
 }

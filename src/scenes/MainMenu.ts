@@ -1,105 +1,29 @@
-import { Scene, GameObjects } from 'phaser';
+import Phaser from 'phaser';
+import { CENTER_X, GROUND_Y, PLAYER } from '../config';
+import { addBackdrop, addButton } from '../ui';
 
-export class MainMenu extends Scene {
-    camera: Phaser.Cameras.Scene2D.Camera;
-    background: GameObjects.Image;
-    logo: GameObjects.Image;
-    play: GameObjects.Text;
-    credits: GameObjects.Text;
-    instructions: GameObjects;
-
-    ground: Phaser.Physics.Arcade.StaticGroup;
-    idle_player: Phaser.Physics.Arcade.Sprite;
-
-    bg_x: number = 512;
-    bg_y: number = 384;
-    x_half: number = 360;
-    y_half: number = 640;
-
+export class MainMenu extends Phaser.Scene {
     constructor() {
         super('MainMenu');
     }
 
     create() {
-        this.camera = this.cameras.main;
+        addBackdrop(this);
 
-        this.background = this.add.image(this.bg_x, this.bg_y, 'background');
-        this.logo = this.add.image(this.x_half, 275, 'logo').setScale(.35, .35).setInteractive().setOrigin(0.5);
-
-
-        this.idle_player = this.physics.add.sprite(100, 800, 'idle_player').setScale(1.75).refreshBody();
-        this.idle_player.setCollideWorldBounds(true);
-
-        this.idle_player.setGravityY(300);
-
-        this.ground = this.physics.add.staticGroup();
-        this.ground.create(0, 1080, 'ground');
-        this.physics.add.collider(this.idle_player, this.ground);
-
-        this.play = this.add.text(this.x_half, 550, 'Play', {
-            fontFamily: 'Arial Black', fontSize: 33, color: '#fcff33',
-            stroke: '#000000', strokeThickness: 8,
-            align: 'center'
-        }).setOrigin(0.5).setInteractive();
-
-        this.credits = this.add.text(this.x_half, 600, 'Credits', {
-            fontFamily: 'Arial Black', fontSize: 33, color: '#fcff33',
-            stroke: '#000000', strokeThickness: 8,
-            align: 'center'
-        }).setOrigin(0.5).setInteractive();
-
-        this.instructions = this.add.text(this.x_half, 650, 'Instructions', {
-            fontFamily: 'Arial Black', fontSize: 33, color: '#fcff33',
-            stroke: '#000000', strokeThickness: 8,
-            align: 'center'
-        }).setOrigin(0.5).setInteractive();
-
+        const logo = this.add.image(CENTER_X, 275, 'logo').setScale(0.35);
         this.tweens.add({
-            targets: this.logo,
-            yoyo: true,
-            duration: 2000,
-            ease: 'bounce',
+            targets: logo,
             y: '+=50',
-            repeat: -1
-
-        })
-
-        this.play.on('pointerover', () => {
-            this.play.setStyle({ fill: ' #6d7fe9' });
-        })
-
-        this.play.on('pointerout', () => {
-            this.play.setStyle({ fill: '#fcff33' });
-        })
-
-        this.credits.on('pointerover', () => {
-            this.credits.setStyle({ fill: '#6d7fe9' });
-        })
-
-        this.credits.on('pointerout', () => {
-            this.credits.setStyle({ fill: '#fcff33' });
-        })
-
-        this.instructions.on('pointerover', () => {
-            this.instructions.setStyle({ fill: '#6d7fe9' });
-        })
-
-        this.instructions.on('pointerout', () => {
-            this.instructions.setStyle({ fill: '#fcff33' });
-        })
-
-        this.play.once('pointerdown', () => {
-            this.scene.start('Game');
-
+            duration: 2000,
+            ease: 'Bounce',
+            yoyo: true,
+            repeat: -1,
         });
 
-        this.credits.once('pointerdown', () => {
-            this.scene.start('Credits');
+        this.add.image(PLAYER.introX, GROUND_Y, 'idle_player').setOrigin(0.5, 1).setScale(1.75);
 
-        });
-
-        this.instructions.once('pointerdown', () => {
-            this.scene.start('Instructions');
-        })
+        addButton(this, CENTER_X, 550, 'Play', () => this.scene.start('Game'));
+        addButton(this, CENTER_X, 600, 'Credits', () => this.scene.start('Credits'));
+        addButton(this, CENTER_X, 650, 'Instructions', () => this.scene.start('Instructions'));
     }
 }

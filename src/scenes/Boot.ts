@@ -1,22 +1,16 @@
-import { Scene } from 'phaser';
+import Phaser from 'phaser';
 
-export class Boot extends Scene
-{
-    constructor ()
-    {
+/** Loads the one image the Preloader needs to draw itself. */
+export class Boot extends Phaser.Scene {
+    constructor() {
         super('Boot');
     }
 
-    preload ()
-    {
-        //  The Boot Scene is typically used to load in any assets you require for your Preloader, such as a game logo or background.
-        //  The smaller the file size of the assets, the better, as the Boot Scene itself has no preloader.
-
+    preload() {
         this.load.image('background', 'assets/backg.png');
     }
 
-    create ()
-    {
+    create() {
         this.scene.start('Preloader');
     }
 }
