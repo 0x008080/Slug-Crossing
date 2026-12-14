@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { CENTER_X, GROUND_Y, MEAN_SLUG, NIGHT, PLAYER, SPAWN, TITLE, WORLD_SPEED } from '../config';
+import { CENTER_X, FADE_MS, GROUND_Y, MEAN_SLUG, NIGHT, PLAYER, SPAWN, TITLE, WORLD_SPEED } from '../config';
 import { addTwinkles, addVignette } from '../atmosphere';
 import { bestScore } from '../storage';
-import { playMusic, playSfx } from '../audio';
+import { fadeOutMusic, playMusic, playSfx } from '../audio';
+import type { TitleHandoff } from './Game';
 import { addBackdrop, addButton, addLabel, addMuteButton, addSparkles, Backdrop, enterScene, goTo, scrollBackdrop } from '../ui';
 
 /** Registry key: set once the player has tapped past the "Tap to start" screen. */
@@ -22,6 +23,8 @@ export class MainMenu extends Phaser.Scene {
     private meanSlug: Phaser.GameObjects.Sprite;
     private chase = { sway: 0, lunge: 0 };   // offsets added to the mean slug's x each frame
     private updateTwinkles: () => void;
+    /** Everything that belongs to the title, not the scene: faded out when the run starts. */
+    private titleUi: Phaser.GameObjects.GameObject[];
 
     constructor() {
         super('MainMenu');
@@ -29,9 +32,12 @@ export class MainMenu extends Phaser.Scene {
 
     create() {
         enterScene(this);
+        this.titleUi = [];
         this.backdrop = addBackdrop(this, true);
-        this.updateTwinkles = addTwinkles(this, this.backdrop.sky);
-        addVignette(this, 4); // over the actors, under the logo, buttons and labels
+        const twinkles = addTwinkles(this, this.backdrop.sky);
+        this.updateTwinkles = twinkles.update;
+        this.titleUi.push(...twinkles.sparkles);
+        this.titleUi.push(addVignette(this, 4)); // over the actors, under the logo, buttons and labels
         this.addLogo();
         this.addBestScore();
         this.addActors();
@@ -62,6 +68,7 @@ export class MainMenu extends Phaser.Scene {
 
     private addLogo() {
         const logo = this.add.image(CENTER_X, TITLE.logoY, 'logo').setScale(TITLE.logoScale).setDepth(5);
+        this.titleUi.push(logo);
 
         // The logo is thin navy line art, which disappears against the night sky.
         // A pale glow lifts it off the background (WebGL only; Canvas gets a soft backing instead).
@@ -69,7 +76,7 @@ export class MainMenu extends Phaser.Scene {
             logo.enableFilters();
             logo.filters!.internal.addGlow(0xfff6d0, 3, 0, 1, false, 10, 8).setPaddingOverride(null);
         } else {
-            this.add.ellipse(CENTER_X, TITLE.logoY, 400, 300, 0xffffff, 0.25).setDepth(4);
+            this.titleUi.push(this.add.ellipse(CENTER_X, TITLE.logoY, 400, 300, 0xffffff, 0.25).setDepth(4));
         }
 
         this.tweens.add({
@@ -84,7 +91,7 @@ export class MainMenu extends Phaser.Scene {
 
     private addBestScore() {
         const best = bestScore();
-        if (best > 0) addLabel(this, CENTER_X, TITLE.bestY, `BEST ${best}`, 32, '#fdc700').setDepth(5);
+        if (best > 0) this.titleUi.push(addLabel(this, CENTER_X, TITLE.bestY, `BEST ${best}`, 32, '#fdc700').setDepth(5));
     }
 
     private addActors() {
@@ -109,6 +116,33 @@ export class MainMenu extends Phaser.Scene {
         this.slugs = this.add.group();
         this.sparkles = addSparkles(this);
         this.spawnSlugLoop();
+    }
+
+    /**
+     * Starts the run without a cut: the title's logo, buttons and overlays fade away while the
+     * student, the mean slug and the scrolling scene carry on, then the game takes over from
+     * exactly that picture. The mute button is in the same spot on both screens, so it stays.
+     */
+    private handOffToGame() {
+        this.input.enabled = false;
+        this.time.removeAllEvents(); // no new banana slugs, lunges or twinkles
+        fadeOutMusic(this, FADE_MS);
+
+        const fading = [...this.titleUi, ...(this.slugs.getChildren() as Phaser.GameObjects.Sprite[])];
+        this.tweens.add({
+            targets: fading,
+            alpha: 0,
+            duration: FADE_MS,
+            onComplete: () => {
+                const handoff: TitleHandoff = {
+                    playerY: this.player.y,
+                    meanSlugX: this.meanSlug.x,
+                    skyX: this.backdrop.sky.tilePositionX,
+                    groundX: this.backdrop.ground!.tilePositionX,
+                };
+                this.scene.start('Game', { handoff });
+            },
+        });
     }
 
     /** Every few seconds the mean slug darts forward, and the student hops in fright. */
@@ -191,11 +225,12 @@ export class MainMenu extends Phaser.Scene {
     private showButtons(animate: boolean) {
         const { playY, secondY, thirdY } = TITLE.buttons;
         const buttons = [
-            addButton(this, CENTER_X, playY, 'PLAY', () => goTo(this, 'Game'), 'primary'),
+            addButton(this, CENTER_X, playY, 'PLAY', () => this.handOffToGame(), 'primary'),
             addButton(this, CENTER_X, secondY, 'Instructions', () => goTo(this, 'Instructions')),
             addButton(this, CENTER_X, thirdY, 'Credits', () => goTo(this, 'Credits')),
         ];
         buttons.forEach((b) => b.setDepth(5));
+        this.titleUi.push(...buttons);
 
         if (!animate) return;
         buttons.forEach((button, i) => {

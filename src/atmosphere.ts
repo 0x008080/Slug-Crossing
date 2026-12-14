@@ -37,7 +37,7 @@ function ensureSparkleTexture(scene: Phaser.Scene) {
 
 /**
  * Makes the stars painted into the sky twinkle: a sparkle flares over a random star every so
- * often. The sparkles follow the sky as it scrolls; call the returned function from update().
+ * often. The sparkles follow the sky as it scrolls; call the returned `update` from update().
  */
 export function addTwinkles(scene: Phaser.Scene, sky: Phaser.GameObjects.TileSprite) {
     ensureSparkleTexture(scene);
@@ -72,12 +72,13 @@ export function addTwinkles(scene: Phaser.Scene, sky: Phaser.GameObjects.TileSpr
     twinkle();
 
     // Keep each sparkle on its painted star as the sky's texture scrolls (and wraps).
-    return () => {
+    const update = () => {
         SKY_STARS.forEach(([x, y], i) => {
             const screenX = Phaser.Math.Wrap(x - sky.tilePositionX, -40, SKY_TEXTURE_WIDTH - 40);
             sparkles[i].setPosition(screenX, y + BACKDROP.skyY);
         });
     };
+    return { update, sparkles };
 }
 
 /**

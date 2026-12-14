@@ -7,6 +7,14 @@ import { stopMusic } from '../audio';
 import { addBackdrop, addLabel, addMuteButton, addSparkles, Backdrop, enterScene, goTo, scrollBackdrop } from '../ui';
 
 type Phase = 'intro' | 'running' | 'over';
+
+/** Where the title screen left things, so the run picks up from the same picture. */
+export type TitleHandoff = {
+    playerY: number;
+    meanSlugX: number;
+    skyX: number;
+    groundX: number;
+};
 type ArcadeSprite = Phaser.Physics.Arcade.Sprite;
 type ArcadeImage = Phaser.Physics.Arcade.Image;
 
@@ -15,6 +23,8 @@ type ArcadeImage = Phaser.Physics.Arcade.Image;
  * and the player slowly recovers toward PLAYER.homeX. Getting caught ends the game.
  *
  * Flow: intro (instructions, nothing spawns) -> running (spawners on) -> over (to GameOver).
+ * The title screen hands over its scene as it stands (see TitleHandoff), so the student and the
+ * mean slug start exactly where they were.
  */
 export class Game extends Phaser.Scene {
     private phase: Phase;
@@ -37,12 +47,14 @@ export class Game extends Phaser.Scene {
     private wasOnGround = true;
     private stunned = false;              // true while the knockback slide plays
     private rollTimer?: Phaser.Time.TimerEvent;
+    private handoff?: TitleHandoff;
 
     constructor() {
         super('Game');
     }
 
-    init() {
+    init(data: { handoff?: TitleHandoff }) {
+        this.handoff = data.handoff;
         // Scene instances are reused between runs, so reset every bit of state here.
         this.phase = 'intro';
         this.score = 0;
@@ -54,9 +66,13 @@ export class Game extends Phaser.Scene {
     }
 
     create() {
-        enterScene(this);
+        enterScene(this, !this.handoff);
         stopMusic();
         this.backdrop = addBackdrop(this, true);
+        if (this.handoff) {
+            this.backdrop.sky.tilePositionX = this.handoff.skyX;
+            this.backdrop.ground!.tilePositionX = this.handoff.groundX;
+        }
 
         // The floor is an invisible static body along the ground line.
         const floor = this.add.zone(0, GROUND_Y, WIDTH * 2, 40).setOrigin(0);
@@ -98,7 +114,9 @@ export class Game extends Phaser.Scene {
 
     private createPlayer() {
         const { body } = PLAYER;
-        this.player = this.physics.add.sprite(PLAYER.introX, GROUND_Y, 'player', 'run1')
+        // Pick up mid-hop if the student was in the air on the title screen.
+        const y = Math.min(this.handoff?.playerY ?? GROUND_Y, GROUND_Y);
+        this.player = this.physics.add.sprite(PLAYER.homeX, y, 'player', 'run1')
             .setOrigin(0.5, 1)
             .setScale(PLAYER.scale)
             .setGravityY(PLAYER.gravity)
@@ -106,16 +124,22 @@ export class Game extends Phaser.Scene {
             .setDepth(2);
         this.player.body!.setSize(body.width, body.height, false);
         this.player.body!.setOffset(body.offsetX, body.offsetY);
-        this.player.play('running');
+        this.wasOnGround = y >= GROUND_Y;
+        this.player.play(this.wasOnGround ? 'running' : 'jumping');
     }
 
     private createMeanSlug() {
-        this.meanSlug = this.physics.add.sprite(MEAN_SLUG.introX, GROUND_Y, 'mean_slug', 'meanslug_1')
+        const x = this.handoff?.meanSlugX ?? MEAN_SLUG.chaseX;
+        this.meanSlug = this.physics.add.sprite(x, GROUND_Y, 'mean_slug', 'meanslug_1')
             .setOrigin(0.5, 1)
             .setScale(MEAN_SLUG.scale)
             .setImmovable(true)
-            .setDepth(2);
+            .setDepth(2)
+            .play('meanslugrunning');
         (this.meanSlug.body as Phaser.Physics.Arcade.Body).setAllowGravity(false);
+
+        // The title screen's mean slug sways and lunges: ease it into its chasing spot.
+        this.tweens.add({ targets: this.meanSlug, x: MEAN_SLUG.chaseX, duration: INTRO.catchUpMs, ease: 'Sine.easeInOut' });
     }
 
     // ---- intro -------------------------------------------------------------
@@ -148,17 +172,11 @@ export class Game extends Phaser.Scene {
     }
 
     private startRun() {
-        this.tweens.add({ targets: this.player, x: PLAYER.homeX, duration: INTRO.enterMs });
-        this.tweens.add({ targets: this.meanSlug, x: MEAN_SLUG.chaseX, duration: INTRO.enterMs });
-        this.meanSlug.play('meanslugrunning');
-
+        this.phase = 'running';
         this.scoreText.setVisible(true);
 
-        // Rocks wait until the player has finished moving into position.
-        this.time.delayedCall(INTRO.enterMs, () => {
-            this.phase = 'running';
-            this.repeatEvery(SPAWN.rockDelay, () => this.spawnRock());
-        });
+        const rockDelay = SPAWN.rockGap.map((gap) => (gap / WORLD_SPEED) * 1000) as [number, number];
+        this.repeatEvery(rockDelay, () => this.spawnRock());
         this.repeatEvery(SPAWN.slugDelay, () => this.spawnSlug());
         this.repeatEvery(SPAWN.bushDelay, () => this.spawnBush());
     }
@@ -188,7 +206,15 @@ export class Game extends Phaser.Scene {
     }
 
     private spawnRock() {
-        this.spawnOnGround(this.rocks, WORLD_SPEED, Phaser.Utils.Array.GetRandom(ROCK_KEYS)).setDepth(2);
+        const rock = this.spawnOnGround(this.rocks, WORLD_SPEED, Phaser.Utils.Array.GetRandom(ROCK_KEYS)).setDepth(2);
+
+        // Sizes and offsets are in unscaled image pixels.
+        const { width, height } = rock.frame;
+        const w = width * SPAWN.rockBody.width;
+        const h = height * SPAWN.rockBody.height;
+        const body = rock.body as Phaser.Physics.Arcade.Body;
+        body.setSize(w, h, false);
+        body.setOffset((width - w) / 2, height - h);
     }
 
     private spawnBush() {

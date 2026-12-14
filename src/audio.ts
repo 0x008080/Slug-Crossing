@@ -20,6 +20,11 @@ export function playMusic(scene: Phaser.Scene, key: string) {
     }
 }
 
+/** Fades the current track to silence. The next playMusic() or stopMusic() call stops it. */
+export function fadeOutMusic(scene: Phaser.Scene, ms: number) {
+    if (music) scene.tweens.add({ targets: music, volume: 0, duration: ms });
+}
+
 export function stopMusic() {
     music?.stop();
     music?.destroy();

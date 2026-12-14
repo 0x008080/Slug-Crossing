@@ -36,22 +36,25 @@ export const SKY_SPEED = 15;
 
 export const PLAYER = {
   scale: 2,
-  introX: 100, // where the player runs in place during the intro
   homeX: 300, // where the player settles once the run starts
-  gravity: 300,
-  jumpVelocity: -215,
+  // Jump: 56 px high, 1.05 s in the air. To clear a rock the student must stay above it while
+  // both bodies' widths pass at WORLD_SPEED. With the bodies below, the window for timing the
+  // jump is about 270 ms for the tallest rock and 330 ms for the smallest (60 fps simulation).
+  // Changing the speed, jump or bodies changes that window: keep it comfortable.
+  gravity: 406,
+  jumpVelocity: -213,
   doubleJumpDelayMs: 500, // time after the first jump before the air jump is allowed
   recoverSpeed: 20, // px/s the player climbs back toward homeX after a knockback
   knockback: 100, // px lost when hitting a rock
   knockbackMs: 150,
   rollMs: 1100, // how long the roll animation plays after a rock hit
-  // Physics body, in unscaled frame pixels (frames are 48x48; the character occupies x 3-28, y 18-48)
-  body: { width: 22, height: 30, offsetX: 5, offsetY: 18 },
+  // Physics body, in unscaled frame pixels (frames are 48x48; the character occupies x 3-28,
+  // y 18-48). Covers the torso and feet, not the swinging arms, so near misses stay misses.
+  body: { width: 12, height: 30, offsetX: 10, offsetY: 18 },
 };
 
 export const MEAN_SLUG = {
   scale: 1.25,
-  introX: -100, // off screen during the intro
   chaseX: 100, // where it waits once the run starts
 };
 
@@ -59,7 +62,7 @@ export const INTRO = {
   firstMessageMs: 2900,
   secondMessageDelayMs: 3000,
   secondMessageMs: 3000,
-  enterMs: 2000, // player and mean slug slide into position
+  catchUpMs: 600, // the mean slug settles from where the title screen left it
 };
 
 /** Delay ranges in ms between spawns, picked at random each time. */
@@ -68,7 +71,11 @@ export const SPAWN = {
   despawnX: -100,
   slugDelay: [3000, 12000] as [number, number],
   slugExtraSpeed: 20, // banana slugs crawl toward the player a little faster than the ground
-  rockDelay: [1000, 5500] as [number, number],
+  // Distance between rocks in px, so spacing stays fair if WORLD_SPEED changes.
+  rockGap: [240, 640] as [number, number],
+  // Rock hit area, as fractions of the image: the solid middle, not the transparent corners
+  // or the jagged top. Bottom-aligned.
+  rockBody: { width: 0.65, height: 0.65 },
   bushDelay: [3000, 20000] as [number, number],
 };
 

@@ -93,10 +93,13 @@ export function addMuteButton(scene: Phaser.Scene) {
     return button;
 }
 
-/** Call at the top of each scene's create(): fades in from black and re-enables input. */
-export function enterScene(scene: Phaser.Scene) {
+/**
+ * Call at the top of each scene's create(): re-enables input and fades in from black.
+ * Pass `fade = false` when the previous screen handed over without fading out.
+ */
+export function enterScene(scene: Phaser.Scene, fade = true) {
     scene.input.enabled = true;
-    scene.cameras.main.fadeIn(FADE_MS, 0, 0, 0);
+    if (fade) scene.cameras.main.fadeIn(FADE_MS, 0, 0, 0);
 }
 
 /** Fades to black, then switches screens. Input is off during the fade, and repeat calls are ignored. */

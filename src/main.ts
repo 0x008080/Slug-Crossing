@@ -25,7 +25,8 @@ const game = new Phaser.Game({
     },
     physics: {
         default: 'arcade',
-        arcade: { debug: false },
+        // Add ?debug to the URL to draw every hitbox.
+        arcade: { debug: new URLSearchParams(location.search).has('debug') },
     },
     scene: [Boot, Preloader, MainMenu, Credits, Instructions, Game, GameOver],
 });
