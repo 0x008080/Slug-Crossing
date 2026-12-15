@@ -77,12 +77,24 @@ export const SPAWN = {
   // or the jagged top. Bottom-aligned.
   rockBody: { width: 0.65, height: 0.65 },
   bushDelay: [3000, 20000] as [number, number],
+  // Slugs and rocks come this many times as often as the ranges above (1 = as written).
+  spawnRate: 2.25,
+  // Wait before the first slug and first rock of a run, so it gets going right away.
+  firstSlugDelay: [300, 800] as [number, number],
+  firstRockDelay: [900, 1500] as [number, number],
 };
 
 export const ROCK_KEYS = ["rock_1", "rock_2", "rock_3"];
 export const BUSH_KEYS = ["bush_1", "bush_2"];
 
-export const SCORE_HUD = { x: CENTER_X, y: 200 };
+export const SCORE_HUD = {
+  x: CENTER_X,
+  y: 200,
+  bestY: 256, // "Best n" under the score; turns gold once this run beats it
+  popScale: 1.35, // the score grows to this and back on each slug
+  newBestY: 330, // the "NEW BEST!" flash mid-run
+  hintY: 420, // first-run "Tap or Space to jump" prompt
+};
 
 export const TITLE = {
   logoY: 360,
@@ -104,8 +116,8 @@ export const BUTTON = {
 };
 
 export const AUDIO = {
-  musicVolume: 0.25,
-  sfxVolume: 0.3,
+  musicVolume: 0.025,
+  sfxVolume: 0.025,
 };
 
 /** Fade to and from black between screens. */
@@ -113,11 +125,27 @@ export const FADE_MS = 250;
 
 /** The speaker button in the top-right corner of every screen. */
 export const MUTE_BUTTON = {
-    x: WIDTH - 40,
-    y: 40,
-    radius: 19,
-    iconScale: 0.11,
-    hitSize: 76,   // tap area stays larger than the drawn button, so it's easy to hit on a phone
+  x: WIDTH - 40,
+  y: 40,
+  radius: 19,
+  iconScale: 0.11,
+  hitSize: 76, // tap area stays larger than the drawn button, so it's easy to hit on a phone
+};
+
+/** Sits just left of the mute button, same look. P or Esc also pauses. */
+export const PAUSE_BUTTON = {
+  x: MUTE_BUTTON.x - MUTE_BUTTON.hitSize,
+  y: MUTE_BUTTON.y,
+};
+
+export const GAME_OVER = {
+  panel: { y: 490, width: 560, height: 400, radius: 28 },
+  titleY: 360,
+  scoreLabelY: 440,
+  scoreY: 515,
+  bestY: 615,
+  countMsPerPoint: 80, // the score counts up from 0...
+  countMaxMs: 1200, // ...taking at most this long
 };
 
 /** Title-screen night atmosphere: twinkling stars, a vignette, and the mean slug's lunges. */

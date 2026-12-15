@@ -1,10 +1,13 @@
 import Phaser from 'phaser';
 import {
-    BUSH_KEYS, CENTER_X, COLORS, GROUND_Y, INTRO, MEAN_SLUG, PLAYER, ROCK_KEYS,
+    BUSH_KEYS, CENTER_X, COLORS, FADE_MS, GROUND_Y, INTRO, MEAN_SLUG, PLAYER, ROCK_KEYS,
     SCORE_HUD, SPAWN, WIDTH, WORLD_SPEED,
 } from '../config';
-import { stopMusic } from '../audio';
-import { addBackdrop, addLabel, addMuteButton, addSparkles, Backdrop, enterScene, goTo, scrollBackdrop } from '../ui';
+import { fadeOutMusic, playMusic, playSfx } from '../audio';
+import { bestScore, loadNumber, saveNumber } from '../storage';
+import {
+    addBackdrop, addLabel, addMuteButton, addPauseButton, addSparkles, Backdrop, enterScene, goTo, scrollBackdrop,
+} from '../ui';
 
 type Phase = 'intro' | 'running' | 'over';
 
@@ -40,6 +43,10 @@ export class Game extends Phaser.Scene {
     private bushes: Phaser.Physics.Arcade.Group;
 
     private scoreText: Phaser.GameObjects.Text;
+    private bestText: Phaser.GameObjects.Text;
+    private best: number;                 // best score before this run
+    private beatBest: boolean;
+    private jumpHint?: Phaser.GameObjects.Text;
     private sparkles: Phaser.GameObjects.Particles.ParticleEmitter;
 
     private lastJumpAt = 0;
@@ -58,6 +65,9 @@ export class Game extends Phaser.Scene {
         // Scene instances are reused between runs, so reset every bit of state here.
         this.phase = 'intro';
         this.score = 0;
+        this.best = bestScore();
+        this.beatBest = false;
+        this.jumpHint = undefined;
         this.lastJumpAt = 0;
         this.airJumpUsed = false;
         this.wasOnGround = true;
@@ -67,7 +77,7 @@ export class Game extends Phaser.Scene {
 
     create() {
         enterScene(this, !this.handoff);
-        stopMusic();
+        playMusic(this, 'bg_music');
         this.backdrop = addBackdrop(this, true);
         if (this.handoff) {
             this.backdrop.sky.tilePositionX = this.handoff.skyX;
@@ -95,10 +105,23 @@ export class Game extends Phaser.Scene {
         this.sparkles = addSparkles(this);
 
         this.scoreText = addLabel(this, SCORE_HUD.x, SCORE_HUD.y, '0', 50).setDepth(10).setVisible(false);
+        this.bestText = addLabel(this, SCORE_HUD.x, SCORE_HUD.bestY, `Best ${this.best}`, 26).setDepth(10).setVisible(false);
 
+        addPauseButton(this, 'pause', () => this.pauseGame());
         addMuteButton(this);
         this.input.on(Phaser.Input.Events.POINTER_DOWN, this.onPointerDown, this);
-        this.input.keyboard?.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'SPACE', this.jump, this);
+        const keys = this.input.keyboard;
+        keys?.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'SPACE', this.jump, this);
+        keys?.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'P', this.pauseGame, this);
+        keys?.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'ESC', this.pauseGame, this);
+
+        // Pause by itself when the player clicks away or switches tabs, so a run isn't lost.
+        this.game.events.on(Phaser.Core.Events.BLUR, this.pauseGame, this);
+        this.game.events.on(Phaser.Core.Events.HIDDEN, this.pauseGame, this);
+        this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+            this.game.events.off(Phaser.Core.Events.BLUR, this.pauseGame, this);
+            this.game.events.off(Phaser.Core.Events.HIDDEN, this.pauseGame, this);
+        });
 
         this.playIntro();
     }
@@ -145,7 +168,7 @@ export class Game extends Phaser.Scene {
     // ---- intro -------------------------------------------------------------
 
     private playIntro() {
-        const first = addLabel(this, CENTER_X, 400, 'TAP screen to\njump and avoid ROCKS', 30);
+        const first = addLabel(this, CENTER_X, 400, 'TAP or SPACE to\njump and avoid ROCKS', 30);
         this.tweens.add({
             targets: first,
             y: '+=50',
@@ -174,18 +197,36 @@ export class Game extends Phaser.Scene {
     private startRun() {
         this.phase = 'running';
         this.scoreText.setVisible(true);
+        this.bestText.setVisible(this.best > 0);
+        if (!loadNumber('jumpHintSeen')) this.showJumpHint();
 
-        const rockDelay = SPAWN.rockGap.map((gap) => (gap / WORLD_SPEED) * 1000) as [number, number];
-        this.repeatEvery(rockDelay, () => this.spawnRock());
-        this.repeatEvery(SPAWN.slugDelay, () => this.spawnSlug());
+        const faster = (ms: number) => ms / SPAWN.spawnRate;
+        const rockDelay = SPAWN.rockGap.map((gap) => faster((gap / WORLD_SPEED) * 1000)) as [number, number];
+        const slugDelay = SPAWN.slugDelay.map(faster) as [number, number];
+        this.repeatEvery(rockDelay, () => this.spawnRock(), SPAWN.firstRockDelay);
+        this.repeatEvery(slugDelay, () => this.spawnSlug(), SPAWN.firstSlugDelay);
         this.repeatEvery(SPAWN.bushDelay, () => this.spawnBush());
+    }
+
+    /** First run only: a pulsing prompt that stays until the first jump. */
+    private showJumpHint() {
+        this.jumpHint = addLabel(this, CENTER_X, SCORE_HUD.hintY, 'Tap or Space to jump', 36, COLORS.accent).setDepth(10);
+        this.tweens.add({ targets: this.jumpHint, scale: 1.1, duration: 450, ease: 'Sine.easeInOut', yoyo: true, repeat: -1 });
+    }
+
+    private pauseGame() {
+        if (this.phase === 'over' || !this.scene.isActive()) return;
+        this.sound.pauseAll();
+        document.body.classList.remove('scrolling'); // freeze the page scenery too
+        this.scene.launch('Pause');
+        this.scene.pause();
     }
 
     // ---- spawning ----------------------------------------------------------
 
-    /** Calls `fn` over and over, waiting a random time from `range` before each call. */
-    private repeatEvery(range: [number, number], fn: () => void) {
-        this.time.delayedCall(Phaser.Math.Between(...range), () => {
+    /** Calls `fn` over and over, waiting a random time from `range` (or `firstRange`, the first time) before each call. */
+    private repeatEvery(range: [number, number], fn: () => void, firstRange = range) {
+        this.time.delayedCall(Phaser.Math.Between(...firstRange), () => {
             if (this.phase === 'over') return;
             fn();
             this.repeatEvery(range, fn);
@@ -252,6 +293,12 @@ export class Game extends Phaser.Scene {
         }
 
         this.player.setVelocityY(PLAYER.jumpVelocity);
+        if (!loadNumber('jumpHintSeen')) saveNumber('jumpHintSeen', 1);
+        if (this.jumpHint) {
+            this.tweens.killTweensOf(this.jumpHint);
+            this.tweens.add({ targets: this.jumpHint, alpha: 0, scale: 1.3, duration: 200, onComplete: (_t, [hint]) => hint.destroy() });
+            this.jumpHint = undefined;
+        }
         if (!this.rollTimer) this.player.play('jumping');
     }
 
@@ -279,10 +326,48 @@ export class Game extends Phaser.Scene {
 
         this.score += 1;
         this.scoreText.setText(String(this.score));
+        playSfx(this, 'score');
+        this.popScore();
+
+        if (this.best > 0 && this.score > this.best) {
+            this.bestText.setText(`Best ${this.score}`).setColor(COLORS.accent);
+            if (!this.beatBest) {
+                this.beatBest = true;
+                this.flashNewBest();
+            }
+        }
+    }
+
+    /** The score grows and flashes gold for a moment. */
+    private popScore() {
+        const text = this.scoreText;
+        this.tweens.killTweensOf(text);
+        text.setScale(1).setColor(COLORS.accent);
+        this.tweens.add({
+            targets: text,
+            scale: SCORE_HUD.popScale,
+            duration: 90,
+            ease: 'Quad.easeOut',
+            yoyo: true,
+            onComplete: () => text.setColor(COLORS.text),
+        });
+    }
+
+    private flashNewBest() {
+        const banner = addLabel(this, CENTER_X, SCORE_HUD.newBestY, 'NEW BEST!', 52, COLORS.accent).setDepth(10).setScale(0.4);
+        this.tweens.chain({
+            targets: banner,
+            tweens: [
+                { scale: 1, duration: 260, ease: 'Back.easeOut' },
+                { y: '-=40', alpha: 0, delay: 900, duration: 400, ease: 'Quad.easeIn' },
+            ],
+            onComplete: () => banner.destroy(),
+        });
     }
 
     private hitRock(rock: ArcadeImage) {
         rock.destroy();
+        playSfx(this, 'damage');
 
         this.stunned = true;
         this.player.setVelocityX(0);
@@ -311,6 +396,7 @@ export class Game extends Phaser.Scene {
         this.physics.pause();
         this.player.anims.pause();
         this.meanSlug.anims.pause();
+        fadeOutMusic(this, 300 + FADE_MS);
         this.time.delayedCall(300, () => goTo(this, 'GameOver', { score: this.score }));
     }
 }

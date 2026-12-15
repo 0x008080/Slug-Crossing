@@ -7,6 +7,7 @@ import { Credits } from './scenes/Credits';
 import { Instructions } from './scenes/Instructions';
 import { Game } from './scenes/Game';
 import { GameOver } from './scenes/GameOver';
+import { Pause } from './scenes/Pause';
 
 // The page around the game scrolls its sky and ground at the game's speeds (see style.css).
 document.documentElement.style.setProperty('--world-speed', String(WORLD_SPEED));
@@ -28,7 +29,7 @@ const game = new Phaser.Game({
         // Add ?debug to the URL to draw every hitbox.
         arcade: { debug: new URLSearchParams(location.search).has('debug') },
     },
-    scene: [Boot, Preloader, MainMenu, Credits, Instructions, Game, GameOver],
+    scene: [Boot, Preloader, MainMenu, Credits, Instructions, Game, GameOver, Pause],
 });
 
 // Handy for poking at the game from the browser console while developing.

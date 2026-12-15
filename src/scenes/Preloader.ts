@@ -44,6 +44,10 @@ export class Preloader extends Phaser.Scene {
         this.load.image('icon_muted', 'mute.png');
 
         this.load.audio('menu_music', 'audio/menu_music.flac');
+        this.load.audio('bg_music', 'audio/bg_music.flac');
+        this.load.audio('score', 'audio/score.wav');
+        this.load.audio('damage', 'audio/damage.wav');
+        this.load.audio('end_screen_music', 'audio/end_screen_music.flac');
         this.load.audio('click2start', 'audio/click2start.wav');
         this.load.audio('blip', 'audio/blip.mp3');
     }
