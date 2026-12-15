@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
-import { BACKDROP, BUTTON, CENTER_X, COLORS, FADE_MS, GROUND_Y, MUTE_BUTTON, SKY_SPEED, WIDTH, WORLD_SPEED } from './config';
+import {
+    BACKDROP, BUTTON, CENTER_X, COLORS, FADE_MS, GROUND_Y, MUTE_BUTTON, PAUSE_BUTTON, SKY_SPEED, WIDTH, WORLD_SPEED,
+} from './config';
 import { playSfx, toggleMute } from './audio';
 
 export function textStyle(fontSize: number, color: string = COLORS.text): Phaser.Types.GameObjects.Text.TextStyle {
@@ -72,25 +74,59 @@ export function addButton(scene: Phaser.Scene, x: number, y: number, label: stri
  * The setting is saved, so it carries across screens and visits.
  */
 export function addMuteButton(scene: Phaser.Scene) {
-    const { x, y, radius, iconScale, hitSize } = MUTE_BUTTON;
-    const backing = scene.add.circle(0, 0, radius, 0xffffff, 0.85).setStrokeStyle(2, COLORS.navy);
+    const { x, y, iconScale } = MUTE_BUTTON;
     const icon = scene.add.image(0, 0, scene.sound.mute ? 'icon_muted' : 'icon_sound').setScale(iconScale);
+    const showState = () => icon.setTexture(scene.sound.mute ? 'icon_muted' : 'icon_sound');
 
+    const button = addRoundButton(scene, x, y, icon, () => {
+        toggleMute(scene);
+        showState();
+    });
+    scene.input.keyboard?.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'M', () => button.emit(PRESS));
+
+    // The pause overlay has its own mute button: catch up with it when this scene resumes.
+    scene.events.on(Phaser.Scenes.Events.RESUME, showState);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.RESUME, showState));
+
+    return button;
+}
+
+/** Pause (two bars) or resume (a triangle), next to the mute button. */
+export function addPauseButton(scene: Phaser.Scene, icon: 'pause' | 'play', onPress: () => void) {
+    const glyph = scene.add.graphics().fillStyle(COLORS.navy, 1);
+    if (icon === 'pause') {
+        glyph.fillRect(-7, -8, 5, 16).fillRect(2, -8, 5, 16);
+    } else {
+        glyph.fillTriangle(-5, -9, -5, 9, 9, 0);
+    }
+    return addRoundButton(scene, PAUSE_BUTTON.x, PAUSE_BUTTON.y, glyph, onPress);
+}
+
+const PRESS = 'press';
+
+/** A small white corner button. Emit PRESS on it to trigger it from a key. */
+function addRoundButton(scene: Phaser.Scene, x: number, y: number, icon: Phaser.GameObjects.GameObject, onPress: () => void) {
+    const { radius, hitSize } = MUTE_BUTTON;
+    const backing = scene.add.circle(0, 0, radius, 0xffffff, 0.85).setStrokeStyle(2, COLORS.navy);
     const button = scene.add.container(x, y, [backing, icon])
         .setSize(hitSize, hitSize)
         .setDepth(20)
         .setInteractive({ useHandCursor: true });
 
-    const toggle = () => {
-        const muted = toggleMute(scene);
-        icon.setTexture(muted ? 'icon_muted' : 'icon_sound');
+    button.on(PRESS, () => {
+        onPress();
         scene.tweens.add({ targets: button, scale: 0.88, duration: 60, yoyo: true });
-    };
-
-    button.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, toggle);
-    scene.input.keyboard?.on(Phaser.Input.Keyboard.Events.KEY_DOWN + 'M', toggle);
-
+    });
+    button.on(Phaser.Input.Events.GAMEOBJECT_POINTER_DOWN, () => button.emit(PRESS));
     return button;
+}
+
+/** Same look as addButton()'s backing, for a framed block of text. */
+export function addPanel(scene: Phaser.Scene, x: number, y: number, width: number, height: number, radius: number) {
+    return scene.add.graphics()
+        .fillStyle(0x000000, 0.35).fillRoundedRect(x - width / 2 + 6, y - height / 2 + 8, width, height, radius)
+        .fillStyle(COLORS.navy, 0.9).fillRoundedRect(x - width / 2, y - height / 2, width, height, radius)
+        .lineStyle(BUTTON.border, COLORS.gold, 1).strokeRoundedRect(x - width / 2, y - height / 2, width, height, radius);
 }
 
 /**
